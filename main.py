@@ -85,7 +85,7 @@ def rank_of(txt):
 def cell_style(val):
     styles = {"5": ((0.12,0.12,0.15),(1,1,1)), "4": ((0.65,0.15,0.65),(1,1,1)), "3": ((0.92,0.20,0.18),(1,1,1)), "2": ((1,0.93,0.25),(0.1,0.1,0.1)), "▲": ((1,0.85,0.70),(0.7,0.1,0)), "▼": ((0.82,0.93,1),(0,0.3,0.6))}
     for k, (bg, fg) in styles.items():
-        if k in val: return {"backgroundColor": {"red": bg[0], "green": bg[1], "blue": bg[2]}, "textFormat": {"foregroundColor": {"red": fg[0], "green": fg[1], "blue": fg[2]}, "bold": True}}
+        if k in val: return {"backgroundColor": {"red": bg, "green": bg, "blue": bg}, "textFormat": {"foregroundColor": {"red": fg, "green": fg, "blue": fg}, "bold": True}}
     return {"backgroundColor": {"red": 1, "green": 1, "blue": 1}, "textFormat": {"foregroundColor": {"red": 0, "green": 0, "blue": 0}, "bold": False}}
 
 def insert_banner(ws, new_row, cols_end, prev_date, today_str, row_style=None):
@@ -140,13 +140,10 @@ def check_sites(ss, now_str, today_str):
             insert_banner(ws, [now_str, head, body, url, c_hash], "E", pick(last, 0)[:10] if last else "", today_str, {"backgroundColor": {"red": 1.0, "green": 0.97, "blue": 0.88}, "textFormat": {"bold": False}})
             print(f"[{t_name}] 更新追記完了")
 
-def main():
-    data = get_data()
-    g_host = "https://" + "www." + "googleapis.com"
-    creds = Credentials.from_service_account_info(json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]), scopes=[g_host + "/auth/spreadsheets", g_host + "/auth/drive"])
-    ss = gspread.authorize(creds).open_by_key(os.environ["SPREADSHEET_ID"])
+data = get_data()
+g_host = "https://" + "www." + "googleapis.com"
+creds = Credentials.from_service_account_info(json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]), scopes=[g_host + "/auth/spreadsheets", g_host + "/auth/drive"])
+ss = gspread.authorize(creds).open_by_key(os.environ["SPREADSHEET_ID"])
 now = datetime.now(JST); now_str, today_str = fmt_dt(now), now.strftime("%Y-%m-%d")
-for code, city in TARGET_CITIES.items():
-update_city(ss, code, city, data[code], now_str, today_str)
+[update_city(ss, code, city, data[code], now_str, today_str) for code, city in TARGET_CITIES.items()]
 check_sites(ss, now_str, today_str)
-main()
