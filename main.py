@@ -10,12 +10,7 @@ JOETSU_HOST = "https://" + "www." + "city.joetsu.niigata.jp"
 
 WATCH_SITES = [
     {"sheet": "上越市雨の情報", "urls": [JOETSU_HOST + "/site/raininfo/"], "mode": "rain"},
-    {"sheet": "上越市安全メール", "urls": [
-        JOETSU_HOST + "/rss/10.xml",
-        JOETSU_HOST + "/soshiki/shiminanzen/",
-        "https://" + "anzen.m47.jp/sp/p15/m408/",
-        "https://" + "anzen.m47.jp/p15/m408/"
-    ], "mode": "mail"},
+    {"sheet": "上越市安全メール", "urls": [JOETSU_HOST + "/rss/10.xml", JOETSU_HOST + "/soshiki/shiminanzen/"], "mode": "mail"},
 ]
 WARNING_URLS = [JMA_HOST + "/bosai/warning/data/r8/150000.json", JMA_HOST + "/bosai/warning/data/warning/150000.json"]
 FLOOD_URLS = [JMA_HOST + "/bosai/flood/data/r8/flood_xml.json", JMA_HOST + "/bosai/flood/data/flood_xml.json"]
@@ -36,10 +31,7 @@ def fmt_dt(dt): return dt.strftime(f"%Y-%m-%d %H:%M:%S ({WEEKDAYS[dt.weekday()]}
 def parse_iso(s):
     try: return fmt_dt(datetime.fromisoformat(s).astimezone(JST)) if s else ""
     except Exception: return s
-def pick(seq, idx, default=""):
-    for i, v in enumerate(seq):
-        if i == idx: return v
-    return default
+def pick(seq, idx, default=""): return seq[idx] if 0 <= idx < len(seq) else default
 def strip_tags(h):
     s = re.sub(r"<script[\s\S]*?</script>|<style[\s\S]*?</style>", "", h, flags=re.IGNORECASE)
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", s)).strip()
@@ -68,10 +60,9 @@ def get_data():
                 if it.get("areaCode") == code:
                     rep_t = max(rep_t, rt)
                     for k in it.get("kinds", []):
-                        st = k.get("status", "")
-                        if st in ("発表", "継続"):
+                        if k.get("status", "") in ("発表", "継続"):
                             wn, lv, cat = WARNING_CODES.get(k.get("code", ""), ("不明", 2, "other"))
-                            warns += [f"{wn}({st})"]; max_lv, c_lv[cat] = max(max_lv, lv), max(c_lv[cat], lv)
+                            warns += [f"{wn}({k.get('status')})"]; max_lv, c_lv[cat] = max(max_lv, lv), max(c_lv[cat], lv)
         for fr in f_reps:
             for it in fr.get("warning", {}).get("class20Items", []):
                 if it.get("areaCode") == code:
@@ -85,7 +76,7 @@ def get_data():
     return res
 
 def rank_of(txt):
-    for k, v in [("5", 5), ("黒", 5), ("4", 4), ("紫", 4), ("3", 3), ("赤", 3), ("2", 2), ("黄", 2)]:
+    for k, v in [("5", 5), ("4", 4), ("3", 3), ("2", 2)]:
         if k in txt: return v
     return 1
 
@@ -94,14 +85,7 @@ def rgb_dict(r, g, b): return {"red": r, "green": g, "blue": b}
 def cell_style(col, val):
     plain = {"backgroundColor": rgb_dict(1.0, 1.0, 1.0), "textFormat": {"foregroundColor": rgb_dict(0.0, 0.0, 0.0), "bold": False}}
     if col in ("A", "B", "K"): return plain
-    styles = {
-        "レベル5": (rgb_dict(0.12, 0.12, 0.15), rgb_dict(1.0, 1.0, 1.0)),
-        "レベル4": (rgb_dict(0.65, 0.15, 0.65), rgb_dict(1.0, 1.0, 1.0)),
-        "レベル3": (rgb_dict(0.92, 0.20, 0.18), rgb_dict(1.0, 1.0, 1.0)),
-        "レベル2": (rgb_dict(1.0, 0.93, 0.25), rgb_dict(0.1, 0.1, 0.1)),
-        "▲": (rgb_dict(1.0, 0.85, 0.70), rgb_dict(0.7, 0.1, 0.0)),
-        "▼": (rgb_dict(0.82, 0.93, 1.0), rgb_dict(0.0, 0.3, 0.6)),
-    }
+    styles = {"レベル5": (rgb_dict(0.12, 0.12, 0.15), rgb_dict(1.0, 1.0, 1.0)), "レベル4": (rgb_dict(0.65, 0.15, 0.65), rgb_dict(1.0, 1.0, 1.0)), "レベル3": (rgb_dict(0.92, 0.20, 0.18), rgb_dict(1.0, 1.0, 1.0)), "レベル2": (rgb_dict(1.0, 0.93, 0.25), rgb_dict(0.1, 0.1, 0.1)), "▲": (rgb_dict(1.0, 0.85, 0.70), rgb_dict(0.7, 0.1, 0.0)), "▼": (rgb_dict(0.82, 0.93, 1.0), rgb_dict(0.0, 0.3, 0.6))}
     for k, (bg, fg) in styles.items():
         if k in val: return {"backgroundColor": bg, "textFormat": {"foregroundColor": fg, "bold": True}}
     return plain
@@ -114,11 +98,16 @@ def insert_banner(ws, new_row, cols_end, prev_date, today_str, row_style=None):
     ws.insert_row(new_row, index=3, value_input_option="USER_ENTERED")
     if row_style: ws.format(f"A3:{cols_end}3", row_style)
 
-def update_city(ss, code, city, info, now_str, today_str):
-    try: ws = ss.worksheet(city)
+def get_or_create_ws(ss, title, headers, cols):
+    try: return ss.worksheet(title)
     except gspread.WorksheetNotFound:
-        ws = ss.add_worksheet(title=city, rows=1000, cols=15)
-        ws.update(values=[[city] + [""]*10, ["取得日時(曜日)", "発表日時(曜日)", "前回最大Lv", "今回最大Lv", "変動", "土砂Lv", "浸水Lv", "洪水Lv", "風・波Lv", "その他Lv", "発表内容詳細"]], range_name="A1:K2")
+        ws = ss.add_worksheet(title=title, rows=1000, cols=cols)
+        ws.update(values=[[title] + [""]*(len(headers)-1), headers], range_name=f"A1:{chr(64+len(headers))}2")
+        ws.format(f"A1:{chr(64+len(headers))}2", {"textFormat": {"bold": True}})
+        return ws
+
+def update_city(ss, code, city, info, now_str, today_str):
+    ws = get_or_create_ws(ss, city, ["取得日時(曜日)", "発表日時(曜日)", "前回最大Lv", "今回最大Lv", "変動", "土砂Lv", "浸水Lv", "洪水Lv", "風・波Lv", "その他Lv", "発表内容詳細"], 15)
     rows = ws.get_all_values()
     last = next((r for r in rows[2:] if pick(r, 0) and not pick(r, 0).startswith("━━")), None)
     prev_date, prev_col = (pick(last, 0)[:10], pick(last, 3)) if (last and len(last) >= 4) else ("", "初回取得")
@@ -129,64 +118,39 @@ def update_city(ss, code, city, info, now_str, today_str):
     ws.batch_format([{"range": f"{col}3", "format": cell_style(col, val)} for col, val in zip(["A","B","C","D","E","F","G","H","I","J","K"], new_row)])
     print(f"[{city}] 完了")
 
-def parse_site_content(url, html, mode):
-    if mode == "mail":
-        if url.endswith(".xml"):
-            it = re.search(r"<item[\s\S]*?</item>", html)
-            if not it: return None
-            t_m = re.search(r"<title>([\s\S]*?)</title>", it.group(0))
-            d_m = re.search(r"<dc:date>([\s\S]*?)</dc:date>|<pubDate>([\s\S]*?)</pubDate>", it.group(0))
-            b_m = re.search(r"<description>([\s\S]*?)</description>", it.group(0))
-            title = strip_tags(t_m.group(1)) if t_m else "上越市新着・安全情報"
-            dt_s = strip_tags(d_m.group(1) or d_m.group(2)) if d_m else ""
-            body = strip_tags(b_m.group(1))[:400] if b_m else title
-            return (f"{title} [{dt_s}]" if dt_s else title), body, url
-        elif "anzen.m47.jp" in url:
-            sec = re.search(r"上越市安全メール\s*の最新[\s\S]*?(<li[\s\S]*?</li>)", html)
-            if not sec: return None
-            txt = strip_tags(sec.group(1))
-            dt_m = re.search(r"(\[\d{4}/\d{2}/\d{2}\s+\d{2}:\d{2}:\d{2}\])", txt)
-            idx = (txt.find(dt_m.group(1)) + len(dt_m.group(1))) if dt_m else min(50, len(txt))
-            return txt[:idx].strip(), txt[idx:].strip(), url
-        else:
-            sec = re.search(r"新着情報[\s\S]*?(<li[\s\S]*?</li>)", html)
-            if not sec: return None
-            txt = strip_tags(sec.group(1))
-            return txt[:80], txt, url
-    else:
-        dm = re.search(r"(掲載日：\d{4}年\d{1,2}月\d{1,2}日更新)", html)
-        em = re.search(r"緊急情報[\s\S]*?(?=市内の通行止め情報|メールとSNSによる情報配信)", html)
-        head = dm.group(1) if dm else "大雨情報ページ"
-        body = strip_tags(em.group(0))[:450] if em else strip_tags(html)[:400]
-        return head, body, url
-
 def check_sites(ss, now_str, today_str):
-    hdrs = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36"}
+    hdrs = {"User-Agent": "Mozilla/5.0"}
     for site in WATCH_SITES:
-        t_name, urls, mode = site["sheet"], site["urls"], site["mode"]
-        try: ws = ss.worksheet(t_name)
-        except gspread.WorksheetNotFound:
-ws = ss.add_worksheet(title=t_name, rows=1000, cols=8)
-ws.update(values=[[t_name, "", "", "", ""], ["検知日時(曜日)", "見出し・配信日時", "更新内容抜粋", "対象URL", "識別ハッシュ"]], range_name="A1:E2")
-ws.format("A1:E2", {"textFormat": {"bold": True}})
-parsed = None
-for u in urls:
-try:
-r = requests.get(u, headers=hdrs, timeout=15)
-if r.status_code == 200 and "403 Forbidden" not in r.text:
-r.encoding = r.apparent_encoding
-parsed = parse_site_content(u, r.text, mode)
-if parsed: break
-except Exception: pass
-if not parsed:
-print(f"[{t_name}] 有効データ未取得のためスキップ"); continue
-head, body, used_url = parsed
-c_hash = hashlib.sha256((head + "|" + body).encode("utf-8")).hexdigest()[:16]
-rows = ws.get_all_values()
-last = next((row for row in rows[2:] if pick(row, 0) and not pick(row, 0).startswith("━━")), None)
-if c_hash != (pick(last, 4) if last else ""):
+        ws = get_or_create_ws(ss, site["sheet"], ["検知日時(曜日)", "見出し・配信日時", "更新内容抜粋", "対象URL", "識別ハッシュ"], 8)
+        parsed = None
+        for u in site["urls"]:
+            try:
+                r = requests.get(u, headers=hdrs, timeout=15)
+                if r.status_code != 200 or "403 Forbidden" in r.text: continue
+                r.encoding = r.apparent_encoding; html = r.text
+                if site["mode"] == "mail" and u.endswith(".xml"):
+                    it = re.search(r"<item[\s\S]*?</item>", html)
+                    if it:
+                        t_m = re.search(r"<title>([\s\S]*?)</title>", it.group(0))
+                        b_m = re.search(r"<description>([\s\S]*?)</description>", it.group(0))
+                        title = strip_tags(t_m.group(1)) if t_m else "上越市安全・新着情報"
+                        parsed = (title, strip_tags(b_m.group(1))[:400] if b_m else title, u); break
+                elif site["mode"] == "mail":
+                    sec = re.search(r"新着情報[\s\S]*?(<li[\s\S]*?</li>)", html)
+                    if sec: txt = strip_tags(sec.group(1)); parsed = (txt[:80], txt, u); break
+                else:
+                    dm = re.search(r"(掲載日：\d{4}年\d{1,2}月\d{1,2}日更新)", html)
+                    em = re.search(r"緊急情報[\s\S]*?(?=市内の通行止め情報|メールとSNSによる情報配信)", html)
+                    parsed = ((dm.group(1) if dm else "大雨情報ページ"), (strip_tags(em.group(0))[:450] if em else strip_tags(html)[:400]), u); break
+            except Exception: pass
+        if not parsed: continue
+        head, body, used_url = parsed
+        c_hash = hashlib.sha256((head + "|" + body).encode("utf-8")).hexdigest()[:16]
+        rows = ws.get_all_values()
+        last = next((row for row in rows[2:] if pick(row, 0) and not pick(row, 0).startswith("━━")), None)
+        if c_hash != (pick(last, 4) if last else ""):
 insert_banner(ws, [now_str, head, body, used_url, c_hash], "E", pick(last, 0)[:10] if last else "", today_str, {"backgroundColor": rgb_dict(1.0, 0.97, 0.88), "textFormat": {"bold": False}})
-print(f"[{t_name}] 更新追記完了")
+print(f"[{site['sheet']}] 更新追記完了")
 data = get_data()
 g_host = "https://" + "www." + "googleapis.com"
 creds = Credentials.from_service_account_info(json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]), scopes=[g_host + "/auth/spreadsheets", g_host + "/auth/drive"])
