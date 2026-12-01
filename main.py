@@ -7,6 +7,8 @@ WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"]
 CITIES = {"1522200": "上越市", "1521700": "妙高市", "1521600": "糸魚川市"}
 JMA = "https://" + "www." + "jma.go.jp"
 JOETSU = "https://" + "www." + "city.joetsu.niigata.jp"
+G_API = "https://" + "www." + "googleapis.com"
+
 SITES = [
     ("上越市雨の情報", [JOETSU + "/site/raininfo/"], "rain"),
     ("上越市安全メール", [JOETSU + "/rss/10.xml", JOETSU + "/soshiki/shiminanzen/"], "mail"),
@@ -30,6 +32,7 @@ def fmt(dt): return dt.strftime(f"%Y-%m-%d %H:%M:%S ({WEEKDAYS[dt.weekday()]})")
 def iso(s):
     try: return fmt(datetime.fromisoformat(s).astimezone(JST)) if s else ""
     except Exception: return s
+def at(seq, idx): return next((v for i, v in enumerate(seq) if i == idx), "")
 def clean(h): return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"<(script|style)[\s\S]*?</\1>", "", h, flags=re.I))).strip()
 def rgb(r, g, b): return {"red": r, "green": g, "blue": b}
 
@@ -41,7 +44,7 @@ def get_jma():
     for code in CITIES:
         ws, mlv, rt, clv = [], 1, "", {"land": 1, "inundation": 1, "flood": 1, "wind_wave": 1, "other": 1}
         for rep in wr:
-            items = rep.get("warning", {}).get("class20Items", []) or [{"areaCode": code, "kinds": a.get("warnings", [])} for at in rep.get("areaTypes", []) for a in at.get("areas", []) if a.get("code") == code]
+            items = rep.get("warning", {}).get("class20Items", []) or [{"areaCode": code, "kinds": a.get("warnings", [])} for x in rep.get("areaTypes", []) for a in x.get("areas", []) if a.get("code") == code]
             for it in [x for x in items if x.get("areaCode") == code]:
                 rt = max(rt, rep.get("reportDatetime", ""))
                 for k in [x for x in it.get("kinds", []) if x.get("status") in ("発表", "継続")]:
@@ -75,15 +78,15 @@ def add_row(ws, row, end_c, p_date, today, r_style=None):
     ws.insert_row(row, index=3, value_input_option="USER_ENTERED")
     if r_style: ws.format(f"A3:{end_c}3", r_style)
 
-creds = Credentials.from_service_account_info(json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]), scopes=["https://googleapis.com", "https://googleapis.com"])
+creds = Credentials.from_service_account_info(json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]), scopes=[G_API + "/auth/spreadsheets", G_API + "/auth/drive"])
 ss = gspread.authorize(creds).open_by_key(os.environ["SPREADSHEET_ID"])
 now = datetime.now(JST); now_s, today_s = fmt(now), now.strftime("%Y-%m-%d"); jma = get_jma()
 
 for code, city in CITIES.items():
     mlv, col_txt, rep_t, c, txt = jma[code]
     ws = get_ws(ss, city, ["取得日時(曜日)","発表日時(曜日)","前回最大Lv","今回最大Lv","変動","土砂Lv","浸水Lv","洪水Lv","風・波Lv","その他Lv","発表内容詳細"], 15)
-    last = next((r for r in ws.get_all_values()[2:] if r and r[0] and not r[0].startswith("━━")), [])
-    p_date, p_col = (last[0][:10], last[3]) if len(last) >= 4 else ("", "初回取得")
+    last = next((r for r in ws.get_all_values()[2:] if at(r, 0) and not at(r, 0).startswith("━━")), [])
+    p_date, p_col = (at(last, 0)[:10], at(last, 3)) if len(last) >= 4 else ("", "初回取得")
     p_lv = next((v for k, v in [("5",5),("4",4),("3",3),("2",2)] if k in p_col), 1)
     diff = ("▲ 警戒上昇" if mlv > p_lv else ("▼ 警戒低下" if mlv < p_lv else "変動なし")) if p_date else "-"
     row = [now_s, rep_t, p_col, col_txt, diff, c["land"], c["inundation"], c["flood"], c["wind_wave"], c["other"], txt]
@@ -107,7 +110,7 @@ for title, urls, mode in SITES:
             em = re.search(r"緊急情報[\s\S]*?(?=市内の通行止め情報|メールとSNSによる情報配信)", h)
             head, body = (dm.group(1) if dm else "大雨情報ページ"), clean(em.group(0) if em else h)[:450]
         c_hash = hashlib.sha256((head + "|" + body).encode()).hexdigest()[:16]
-        last = next((x for x in ws.get_all_values()[2:] if x and x[0] and not x[0].startswith("━━")), [])
-        if c_hash != (last[4] if len(last) >= 5 else ""):
-            add_row(ws, [now_s, head, body, u, c_hash], "E", last[0][:10] if last else "", today_s, {"backgroundColor": rgb(1, 0.97, 0.88), "textFormat": {"foregroundColor": rgb(0, 0, 0), "bold": False}})
+        last = next((x for x in ws.get_all_values()[2:] if at(x, 0) and not at(x, 0).startswith("━━")), [])
+        if c_hash != at(last, 4):
+            add_row(ws, [now_s, head, body, u, c_hash], "E", at(last, 0)[:10] if last else "", today_s, {"backgroundColor": rgb(1, 0.97, 0.88), "textFormat": {"foregroundColor": rgb(0, 0, 0), "bold": False}})
         break
