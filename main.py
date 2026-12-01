@@ -181,17 +181,3 @@ def main():
             ws = ss.add_worksheet(title=city, rows=1000, cols=15)
             ws.update(values=[[city] + [""]*10, ["取得日時(曜日)", "発表日時(曜日)", "前回最大Lv", "今回最大Lv", "変動", "土砂Lv", "浸水Lv", "洪水Lv", "風・波Lv", "その他Lv", "発表内容詳細"]], range_name="A1:K2")
         rows = ws.get_all_values()
-last = next((r for r in rows[2:] if pick(r, 0) and not pick(r, 0).startswith("━━")), None)
-if last and len(last) >= 4:
-prev_date, prev_col = pick(last, 0)[:10], pick(last, 3)
-diff = "▲ 警戒上昇" if info["max_lv"] > rank_of(prev_col) else ("▼ 警戒低下" if info["max_lv"] < rank_of(prev_col) else "変動なし")
-else:
-prev_date, prev_col, diff = "", "初回取得", "-"
-c = info["c"]
-new_row = [now_str, info["rep_t"], prev_col, info["color"], diff, c["land"], c["inundation"], c["flood"], c["wind_wave"], c["other"], info["text"]]
-insert_with_date_banner(ws, new_row, "K", prev_date, today_str)
-ws.batch_format([{"range": f"{col}3", "format": cell_style(val)} for col, val in zip(["A","B","C","D","E","F","G","H","I","J","K"], new_row)])
-print(f"[{city}] 完了")
-check_sites(ss, now_str, today_str)
-if name == "main":
-main()
