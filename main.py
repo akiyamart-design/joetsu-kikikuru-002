@@ -38,9 +38,8 @@ def strip_tags(h):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", s)).strip()
 def fetch_json(urls):
     for url in urls:
-        u = url.replace("https://jma.go.jp", "https://jma.go.jp")
         try:
-            r = requests.get(u, headers={"User-Agent": "Mozilla/5.0"}, timeout=15, allow_redirects=False)
+            r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15, allow_redirects=False)
             if r.status_code == 200 and r.text.strip(): return r.json()
         except Exception: pass
     return None
@@ -86,7 +85,7 @@ def rank_of(txt):
 def cell_style(val):
     styles = {"5": ((0.12,0.12,0.15),(1,1,1)), "4": ((0.65,0.15,0.65),(1,1,1)), "3": ((0.92,0.20,0.18),(1,1,1)), "2": ((1,0.93,0.25),(0.1,0.1,0.1)), "▲": ((1,0.85,0.70),(0.7,0.1,0)), "▼": ((0.82,0.93,1),(0,0.3,0.6))}
     for k, (bg, fg) in styles.items():
-        if k in val: return {"backgroundColor": {"red": bg, "green": bg, "blue": bg}, "textFormat": {"foregroundColor": {"red": fg, "green": fg, "blue": fg}, "bold": True}}
+        if k in val: return {"backgroundColor": {"red": bg[0], "green": bg[1], "blue": bg[2]}, "textFormat": {"foregroundColor": {"red": fg[0], "green": fg[1], "blue": fg[2]}, "bold": True}}
     return {"backgroundColor": {"red": 1, "green": 1, "blue": 1}, "textFormat": {"foregroundColor": {"red": 0, "green": 0, "blue": 0}, "bold": False}}
 
 def insert_banner(ws, new_row, cols_end, prev_date, today_str, row_style=None):
@@ -96,6 +95,21 @@ def insert_banner(ws, new_row, cols_end, prev_date, today_str, row_style=None):
         ws.format(f"A3:{cols_end}3", {"backgroundColor": {"red": 0.90, "green": 0.92, "blue": 0.95}, "textFormat": {"foregroundColor": {"red": 0, "green": 0, "blue": 0}, "bold": True}})
     ws.insert_row(new_row, index=3, value_input_option="USER_ENTERED")
     if row_style: ws.format(f"A3:{cols_end}3", row_style)
+
+def update_city(ss, code, city, info, now_str, today_str):
+    try: ws = ss.worksheet(city)
+    except gspread.WorksheetNotFound:
+        ws = ss.add_worksheet(title=city, rows=1000, cols=15)
+        ws.update(values=[[city] + [""]*10, ["取得日時(曜日)", "発表日時(曜日)", "前回最大Lv", "今回最大Lv", "変動", "土砂Lv", "浸水Lv", "洪水Lv", "風・波Lv", "その他Lv", "発表内容詳細"]], range_name="A1:K2")
+    rows = ws.get_all_values()
+    last = next((r for r in rows[2:] if pick(r, 0) and not pick(r, 0).startswith("━━")), None)
+    prev_date, prev_col = (pick(last, 0)[:10], pick(last, 3)) if (last and len(last) >= 4) else ("", "初回取得")
+    diff = ("▲ 警戒上昇" if info["max_lv"] > rank_of(prev_col) else ("▼ 警戒低下" if info["max_lv"] < rank_of(prev_col) else "変動なし")) if prev_date else "-"
+    c = info["c"]
+    new_row = [now_str, info["rep_t"], prev_col, info["color"], diff, c["land"], c["inundation"], c["flood"], c["wind_wave"], c["other"], info["text"]]
+    insert_banner(ws, new_row, "K", prev_date, today_str)
+    ws.batch_format([{"range": f"{col}3", "format": cell_style(val)} for col, val in zip(["A","B","C","D","E","F","G","H","I","J","K"], new_row)])
+    print(f"[{city}] 完了")
 
 def check_sites(ss, now_str, today_str):
     hdrs = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120.0.0.0 Safari/537.36"}
@@ -131,20 +145,8 @@ def main():
     g_host = "https://" + "www." + "googleapis.com"
     creds = Credentials.from_service_account_info(json.loads(os.environ["GCP_SERVICE_ACCOUNT_JSON"]), scopes=[g_host + "/auth/spreadsheets", g_host + "/auth/drive"])
     ss = gspread.authorize(creds).open_by_key(os.environ["SPREADSHEET_ID"])
-    now = datetime.now(JST); now_str, today_str = fmt_dt(now), now.strftime("%Y-%m-%d")
-    for code, city in TARGET_CITIES.items():
-        info = data[code]
-        try: ws = ss.worksheet(city)
-        except gspread.WorksheetNotFound:
-            ws = ss.add_worksheet(title=city, rows=1000, cols=15)
-            ws.update(values=[[city] + [""]*10, ["取得日時(曜日)", "発表日時(曜日)", "前回最大Lv", "今回最大Lv", "変動", "土砂Lv", "浸水Lv", "洪水Lv", "風・波Lv", "その他Lv", "発表内容詳細"]], range_name="A1:K2")
-        rows = ws.get_all_values()
-        last = next((r for r in rows[2:] if pick(r, 0) and not pick(r, 0).startswith("━━")), None)
-        prev_date, prev_col = (pick(last, 0)[:10], pick(last, 3)) if (last and len(last) >= 4) else ("", "初回取得")
-        diff = ("▲ 警戒上昇" if info["max_lv"] > rank_of(prev_col) else ("▼ 警戒低下" if info["max_lv"] < rank_of(prev_col) else "変動なし")) if prev_date else "-"
-        c = info["c"]; new_row = [now_str, info["rep_t"], prev_col, info["color"], diff, c["land"], c["inundation"], c["flood"], c["wind_wave"], c["other"], info["text"]]
-        insert_banner(ws, new_row, "K", prev_date, today_str)
-ws.batch_format([{"range": f"{col}3", "format": cell_style(val)} for col, val in zip(["A","B","C","D","E","F","G","H","I","J","K"], new_row)])
-print(f"[{city}] 完了")
+now = datetime.now(JST); now_str, today_str = fmt_dt(now), now.strftime("%Y-%m-%d")
+for code, city in TARGET_CITIES.items():
+update_city(ss, code, city, data[code], now_str, today_str)
 check_sites(ss, now_str, today_str)
-if name == "main": main()
+main()
