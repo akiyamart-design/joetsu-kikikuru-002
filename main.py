@@ -82,17 +82,28 @@ def rank_of(txt):
         if k in txt: return v
     return 1
 
+def rgb_dict(r, g, b):
+    return {"red": r, "green": g, "blue": b}
+
 def cell_style(val):
-    styles = {"5": ((0.12,0.12,0.15),(1,1,1)), "4": ((0.65,0.15,0.65),(1,1,1)), "3": ((0.92,0.20,0.18),(1,1,1)), "2": ((1,0.93,0.25),(0.1,0.1,0.1)), "▲": ((1,0.85,0.70),(0.7,0.1,0)), "▼": ((0.82,0.93,1),(0,0.3,0.6))}
+    styles = {
+        "5": (rgb_dict(0.12, 0.12, 0.15), rgb_dict(1.0, 1.0, 1.0)),
+        "4": (rgb_dict(0.65, 0.15, 0.65), rgb_dict(1.0, 1.0, 1.0)),
+        "3": (rgb_dict(0.92, 0.20, 0.18), rgb_dict(1.0, 1.0, 1.0)),
+        "2": (rgb_dict(1.0, 0.93, 0.25), rgb_dict(0.1, 0.1, 0.1)),
+        "▲": (rgb_dict(1.0, 0.85, 0.70), rgb_dict(0.7, 0.1, 0.0)),
+        "▼": (rgb_dict(0.82, 0.93, 1.0), rgb_dict(0.0, 0.3, 0.6)),
+    }
     for k, (bg, fg) in styles.items():
-        if k in val: return {"backgroundColor": {"red": bg, "green": bg, "blue": bg}, "textFormat": {"foregroundColor": {"red": fg, "green": fg, "blue": fg}, "bold": True}}
-    return {"backgroundColor": {"red": 1, "green": 1, "blue": 1}, "textFormat": {"foregroundColor": {"red": 0, "green": 0, "blue": 0}, "bold": False}}
+        if k in val:
+            return {"backgroundColor": bg, "textFormat": {"foregroundColor": fg, "bold": True}}
+    return {"backgroundColor": rgb_dict(1.0, 1.0, 1.0), "textFormat": {"foregroundColor": rgb_dict(0.0, 0.0, 0.0), "bold": False}}
 
 def insert_banner(ws, new_row, cols_end, prev_date, today_str, row_style=None):
     if prev_date and prev_date != today_str:
         d_obj = datetime.strptime(prev_date, "%Y-%m-%d")
         ws.insert_row([d_obj.strftime(f"━━ %Y-%m-%d ({WEEKDAYS[d_obj.weekday()]}) ━━")] + [""]*(len(new_row)-1), index=3, value_input_option="USER_ENTERED")
-        ws.format(f"A3:{cols_end}3", {"backgroundColor": {"red": 0.90, "green": 0.92, "blue": 0.95}, "textFormat": {"foregroundColor": {"red": 0, "green": 0, "blue": 0}, "bold": True}})
+        ws.format(f"A3:{cols_end}3", {"backgroundColor": rgb_dict(0.90, 0.92, 0.95), "textFormat": {"foregroundColor": rgb_dict(0.0, 0.0, 0.0), "bold": True}})
     ws.insert_row(new_row, index=3, value_input_option="USER_ENTERED")
     if row_style: ws.format(f"A3:{cols_end}3", row_style)
 
@@ -137,7 +148,7 @@ def check_sites(ss, now_str, today_str):
         rows = ws.get_all_values()
         last = next((row for row in rows[2:] if pick(row, 0) and not pick(row, 0).startswith("━━")), None)
         if c_hash != (pick(last, 4) if last else ""):
-            insert_banner(ws, [now_str, head, body, url, c_hash], "E", pick(last, 0)[:10] if last else "", today_str, {"backgroundColor": {"red": 1.0, "green": 0.97, "blue": 0.88}, "textFormat": {"bold": False}})
+            insert_banner(ws, [now_str, head, body, url, c_hash], "E", pick(last, 0)[:10] if last else "", today_str, {"backgroundColor": rgb_dict(1.0, 0.97, 0.88), "textFormat": {"bold": False}})
             print(f"[{t_name}] 更新追記完了")
 
 data = get_data()
