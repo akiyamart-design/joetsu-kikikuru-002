@@ -5,7 +5,7 @@ from google.oauth2.service_account import Credentials
 JST = timezone(timedelta(hours=+9), 'JST')
 WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"]
 CITIES = {"1522200": "上越市", "1521700": "妙高市", "1521600": "糸魚川市", "1522600": "南魚沼市"}
-JMA, JOETSU, MINAMI, G_API = "https://jma.go.jp", "https://city.joetsu.niigata.jp", "https://city.minamiuonuma.niigata.jp", "https://googleapis.com"
+JMA, JOETSU, MINAMI, G_API = "https://" + "www." + "jma.go.jp", "https://" + "www." + "city.joetsu.niigata.jp", "https://" + "www." + "city.minamiuonuma.niigata.jp", "https://" + "www." + "googleapis.com"
 SITES = [("上越市雨の情報", [f"{JOETSU}/site/raininfo/"], "rain"), ("上越市安全メール", [f"{JOETSU}/rss/10.xml", f"{JOETSU}/soshiki/shiminanzen/"], "mail"), ("南魚沼市防災情報", [f"{MINAMI}/bousaianzen/"], "minami")]
 W_URLS, F_URLS = [f"{JMA}/bosai/warning/data/r8/150000.json", f"{JMA}/bosai/warning/data/warning/150000.json"], [f"{JMA}/bosai/flood/data/r8/flood_xml.json", f"{JMA}/bosai/flood/data/flood_xml.json"]
 LV_TXT, KIKI_MAP = {5: "レベル5", 4: "レベル4", 3: "レベル3", 2: "レベル2", 1: "レベル1"}, {"5": 5, "4": 4, "3": 3, "2": 2, "1": 1, "0": 1, "black": 5, "purple": 4, "red": 3, "yellow": 2}
