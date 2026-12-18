@@ -90,7 +90,7 @@ now = datetime.now(JST); now_s, today_s, jma = fmt(now), now.strftime("%Y-%m-%d"
 
 for code, city in CITIES.items():
     mlv, col_txt, rep_t, rain_w, c, txt = jma[code]
-    ws = get_ws(ss, city, ["取得日時(曜日)","発表日時(曜日)","前回最大Lv","今回最大Lv","変動","大雨警・注","土砂Lv","浸水Lv","洪水Lv","風・波Lv","その他Lv","キキクル土砂","キキクル浸水","キキクル洪水","発表内容詳細"], 16)
+    ws = get_ws(ss, city, ["取得日時(曜日)","発表日時(曜日)","前回最大Lv","今回最大Lv","変動","大雨警報・注意報","土砂Lv","浸水Lv","洪水Lv","風・波Lv","その他Lv","キキクル土砂","キキクル浸水","キキクル洪水","発表内容詳細"], 16)
     last = next((r for r in ws.get_all_values()[2:] if at(r, 0) and not at(r, 0).startswith("━━")), [])
     p_date, p_col = (at(last, 0)[:10], at(last, 3)) if len(last) >= 4 else ("", "初回取得")
     diff = ("▲ 警戒上昇" if mlv > next((v for k, v in [("5",5),("4",4),("3",3),("2",2)] if k in p_col), 1) else ("▼ 警戒低下" if mlv < next((v for k, v in [("5",5),("4",4),("3",3),("2",2)] if k in p_col), 1) else "変動なし")) if p_date else "-"
